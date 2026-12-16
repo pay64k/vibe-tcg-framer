@@ -7,7 +7,7 @@ Model files and inference stay on your computer. The first download includes the
 ## Requirements
 
 - Windows 10/11 or Apple Silicon Mac with macOS 15+, Python 3.11–3.13, and an internet connection for the first model download.
-- Apple Silicon uses the PyTorch MPS backend with float16 and attention slicing when available. Other systems use CPU float32, which can be very slow; **64 GB of system RAM is recommended** for CPU inference.
+- Apple Silicon uses the PyTorch MPS backend with float16 model weights, component-level CPU offloading, and tiled MPS VAE decoding to reduce peak memory without reducing output resolution. Other systems use CPU float32, which can be very slow; **64 GB of system RAM is recommended** for CPU inference.
 - Keep at least **20 GB of free disk space** for the selected Diffusers model files and adapter, in addition to Python packages.
 
 ## Install and run
@@ -38,7 +38,7 @@ The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.
 
 In the app, choose **Download model** to fetch model files ahead of time, or choose an image and start inference to download them as needed. Model snapshots are kept under `%LOCALAPPDATA%\TCGFramer\models` on Windows and `~/Library/Caches/TCGFramer/models` on macOS; once complete, subsequent downloads and inference reuse the local files without contacting Hugging Face. Partial downloads remain in the Hugging Face cache and can resume. Python packages installed with pip use pip's normal package cache. Choose **Save result** after inference to write a PNG.
 
-The prompt selector includes the game-specific instructions shown on the model card. These are editable, and 20 steps / guidance 4.0 are the starting defaults recommended for this adapter. Choose the **Quick · 5 steps** preset for faster drafts at the same image resolution; fewer steps can reduce detail. **Quality · 20 steps** remains the default.
+The prompt selector includes the game-specific instructions shown on the model card. These are editable. **Quick · 5 steps** and guidance 4.0 are the starting defaults; use **Quality · 20 steps** for more detail at the same image resolution.
 
 PEFT is included in the requirements because Diffusers uses it to load the LoRA adapter.
 

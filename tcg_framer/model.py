@@ -209,6 +209,55 @@ def _select_device_and_dtype(torch_module) -> tuple[str, object]:
     return "cpu", torch_module.float32
 
 
+def _enable_mps_memory_optimizations(pipeline) -> None:
+    pipeline.vae.enable_tiling()
+    # The default 1024px tile threshold does not activate for 1024px inputs.
+    pipeline.vae.tile_sample_min_size //= 2
+    pipeline.vae.tile_latent_min_size //= 2
+    # This image-to-image pipeline encodes with the VAE before denoising.
+    pipeline.model_cpu_offload_seq = "text_encoder->vae->transformer"
+    pipeline.enable_model_cpu_offload(device="mps")
+
+
+def _decode_latents_on_mps(
+    pipeline,
+    latents,
+    torch_module,
+    progress_callback: Callable[[int], None],
+    status_callback: Callable[[str], None],
+):
+    pipeline.remove_all_hooks()
+    pipeline.to(device="cpu", silence_dtype_warnings=True)
+    torch_module.mps.empty_cache()
+    pipeline.vae.to(device="mps", dtype=torch_module.float16)
+    pipeline.vae.use_tiling = True
+    status_callback("Decoding generated image on Apple MPS…")
+    progress_callback(95)
+    with torch_module.inference_mode():
+        decoded = pipeline.vae.decode(latents, return_dict=False)[0]
+        return pipeline.image_processor.postprocess(decoded, output_type="pil")[0]
+
+
+def _make_step_callback(
+    torch_module,
+    device: str,
+    steps: int,
+    progress_callback: Callable[[int], None],
+    status_callback: Callable[[str], None],
+):
+    def report_step(pipeline, step_index, _timestep, callback_kwargs):
+        if device == "mps":
+            torch_module.mps.synchronize()
+            if step_index + 1 == steps:
+                pipeline.remove_all_hooks()
+        progress_callback(int((step_index + 1) * 90 / steps))
+        if step_index + 1 == steps:
+            status_callback("Preparing generated image…")
+        return callback_kwargs
+
+    return report_step
+
+
 def run_inference(
     image_path: Path,
     prompt: str,
@@ -242,20 +291,24 @@ def run_inference(
         local_files_only=True,
     )
     pipeline.load_lora_weights(str(lora_dir), weight_name=LORA_FILENAME)
-    pipeline.to(device)
     if device == "mps":
-        pipeline.enable_attention_slicing()
+        _enable_mps_memory_optimizations(pipeline)
+    else:
+        pipeline.to(device)
 
     with Image.open(image_path) as source_image:
         image = source_image.convert("RGB")
     width, height = inference_dimensions(*image.size)
 
-    def report_step(_pipeline, step_index, _timestep, callback_kwargs):
-        progress_callback(int((step_index + 1) * 100 / steps))
-        return callback_kwargs
-
+    report_step = _make_step_callback(
+        torch,
+        device,
+        steps,
+        progress_callback,
+        status_callback,
+    )
     status_callback(f"Running {device_name} inference…")
-    result = pipeline(
+    pipeline_output = pipeline(
         image=[image],
         prompt=prompt.strip(),
         guidance_scale=guidance_scale,
@@ -264,7 +317,19 @@ def run_inference(
         width=width,
         generator=torch.Generator(device="cpu").manual_seed(seed),
         callback_on_step_end=report_step,
-    ).images[0]
+        output_type="latent" if device == "mps" else "pil",
+    )
+    if device == "mps":
+        status_callback("Finishing Apple MPS inference…")
+        result = _decode_latents_on_mps(
+            pipeline,
+            pipeline_output.images,
+            torch,
+            progress_callback,
+            status_callback,
+        )
+    else:
+        result = pipeline_output.images[0]
     del pipeline
     progress_callback(100)
     return result

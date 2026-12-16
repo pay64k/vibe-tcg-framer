@@ -1,10 +1,11 @@
+from contextlib import nullcontext
 import unittest
 import sys
 import tempfile
 import types
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tcg_framer.model import (
     BASE_MODEL_PATTERNS,
@@ -13,6 +14,9 @@ from tcg_framer.model import (
     LORA_MODEL_PATTERNS,
     REQUIRED_BASE_FILES,
     _DownloadTqdm,
+    _decode_latents_on_mps,
+    _enable_mps_memory_optimizations,
+    _make_step_callback,
     _matches_pattern,
     _select_device_and_dtype,
     download_models,
@@ -51,6 +55,106 @@ class InferenceDeviceTests(unittest.TestCase):
         )
 
         self.assertEqual(_select_device_and_dtype(torch_stub), ("cpu", "float32"))
+
+
+class MpsMemoryOptimizationTests(unittest.TestCase):
+    def test_enables_tiled_vae_at_half_default_thresholds(self):
+        pipeline = SimpleNamespace(
+            vae=SimpleNamespace(
+                enable_tiling=Mock(),
+                tile_sample_min_size=1024,
+                tile_latent_min_size=128,
+            ),
+            enable_model_cpu_offload=Mock(),
+        )
+
+        _enable_mps_memory_optimizations(pipeline)
+
+        pipeline.vae.enable_tiling.assert_called_once_with()
+        self.assertEqual(pipeline.vae.tile_sample_min_size, 512)
+        self.assertEqual(pipeline.vae.tile_latent_min_size, 64)
+        self.assertEqual(pipeline.model_cpu_offload_seq, "text_encoder->vae->transformer")
+        pipeline.enable_model_cpu_offload.assert_called_once_with(device="mps")
+
+
+class MpsStepSynchronizationTests(unittest.TestCase):
+    def test_synchronizes_each_step_and_removes_hooks_on_the_last_step(self):
+        events = []
+        pipeline = SimpleNamespace(
+            remove_all_hooks=Mock(side_effect=lambda: events.append("remove_hooks")),
+        )
+        torch_stub = SimpleNamespace(
+            mps=SimpleNamespace(synchronize=Mock(side_effect=lambda: events.append("synchronize"))),
+        )
+        progress_callback = Mock(side_effect=lambda value: events.append(("progress", value)))
+        status_callback = Mock(side_effect=lambda value: events.append(("status", value)))
+        callback = _make_step_callback(
+            torch_stub,
+            "mps",
+            2,
+            progress_callback,
+            status_callback,
+        )
+
+        callback(pipeline, 0, None, {})
+        self.assertEqual(events, ["synchronize", ("progress", 45)])
+
+        events.clear()
+        callback(pipeline, 1, None, {})
+        self.assertEqual(
+            events,
+            [
+                "synchronize",
+                "remove_hooks",
+                ("progress", 90),
+                ("status", "Preparing generated image…"),
+            ],
+        )
+
+
+class MpsVaeDecodeTests(unittest.TestCase):
+    def test_decodes_tiled_latents_on_mps_without_gradient_tracking(self):
+        latents = object()
+        decoded = object()
+        result = object()
+        vae = SimpleNamespace(
+            to=Mock(),
+            use_tiling=True,
+            decode=Mock(return_value=(decoded,)),
+        )
+        pipeline = SimpleNamespace(
+            vae=vae,
+            remove_all_hooks=Mock(),
+            to=Mock(),
+            image_processor=SimpleNamespace(postprocess=Mock(return_value=[result])),
+        )
+        torch_stub = SimpleNamespace(
+            float16="float16",
+            inference_mode=Mock(return_value=nullcontext()),
+            mps=SimpleNamespace(empty_cache=Mock()),
+        )
+        progress_callback = Mock()
+        status_callback = Mock()
+
+        actual = _decode_latents_on_mps(
+            pipeline,
+            latents,
+            torch_stub,
+            progress_callback,
+            status_callback,
+        )
+
+        self.assertIs(actual, result)
+        pipeline.remove_all_hooks.assert_called_once_with()
+        pipeline.to.assert_called_once_with(device="cpu", silence_dtype_warnings=True)
+        vae.to.assert_called_once_with(device="mps", dtype="float16")
+        self.assertTrue(vae.use_tiling)
+        torch_stub.mps.empty_cache.assert_called_once_with()
+        torch_stub.inference_mode.assert_called_once_with()
+        status_callback.assert_called_once_with("Decoding generated image on Apple MPS…")
+        progress_callback.assert_called_once_with(95)
+        vae.decode.assert_called_once_with(latents, return_dict=False)
+        pipeline.image_processor.postprocess.assert_called_once_with(decoded, output_type="pil")
 
 
 class PromptDefaultsTests(unittest.TestCase):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
@@ -22,6 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from tcg_framer.model import GAME_PROMPTS, download_models, run_inference
+
+logger = logging.getLogger(__name__)
 
 
 class ImagePreview(QFrame):
@@ -117,6 +120,7 @@ class ModelWorker(QThread):
                 )
             )
         except Exception as error:
+            logger.exception("Model worker failed")
             self.failed.emit(str(error))
 
 
@@ -184,7 +188,7 @@ class MainWindow(QMainWindow):
         self.prompt_input = QTextEdit()
         self.prompt_input.setPlaceholderText("Describe which card frame elements to remove…")
         self.prompt_input.setFixedHeight(82)
-        self.prompt_input.setPlainText(GAME_PROMPTS["Magic: The Gathering"])
+        self.game_selector.setCurrentText("Pokémon")
         form.addWidget(self.prompt_input)
 
         options = QHBoxLayout()
@@ -193,6 +197,7 @@ class MainWindow(QMainWindow):
         self.sampling_preset.addItems(
             ("Quality · 20 steps", "Quick · 5 steps", "Custom")
         )
+        self.sampling_preset.setCurrentIndex(1)
         self.sampling_preset.setToolTip(
             "Quick uses fewer denoising steps at the original resolution and may lose detail."
         )
@@ -201,7 +206,7 @@ class MainWindow(QMainWindow):
         options.addWidget(QLabel("Steps"))
         self.steps_input = QSpinBox()
         self.steps_input.setRange(1, 50)
-        self.steps_input.setValue(20)
+        self.steps_input.setValue(5)
         self.steps_input.setToolTip("Quality uses the model-card recommendation of 20–25 steps.")
         options.addWidget(self.steps_input)
         self._updating_sampling_preset = False

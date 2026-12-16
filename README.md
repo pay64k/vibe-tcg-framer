@@ -34,7 +34,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.systems/) installed and the virtual environment activated, use `just init` to select the platform-appropriate PyTorch build and install app dependencies, then `just run` to launch. Run `just test` or `just check` for validation. The `PYTHON` environment variable can select another interpreter; by default, Just uses the active `python` command.
+The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.systems/) installed, `just run` creates `.venv`, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. You can run `just init` to set up the environment without launching; `just test` and `just check` use that environment. The `PYTHON` environment variable can select another base interpreter; by default, Just uses `py -3.12` on Windows and `python3` elsewhere.
 
 In the app, choose **Download model** to fetch model files ahead of time, or choose an image and start inference to download them as needed. Model snapshots are kept under `%LOCALAPPDATA%\TCGFramer\models` on Windows and `~/Library/Caches/TCGFramer/models` on macOS; once complete, subsequent downloads and inference reuse the local files without contacting Hugging Face. Partial downloads remain in the Hugging Face cache and can resume. Python packages installed with pip use pip's normal package cache. Choose **Save result** after inference to write a PNG.
 

@@ -17,7 +17,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-On Apple Silicon, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, then install `torch` from PyPI followed by `requirements.txt`. After activating the environment, Just's `init` chooses the CPU-only PyTorch index on Windows/Linux and the standard PyPI wheel on macOS. `just run` launches the app; `just test` and `just check` validate it. The Justfile defaults to the active `python` executable; set `PYTHON` to override it.
+On Apple Silicon, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, then install `torch` from PyPI followed by `requirements.txt`. With Just, `just run` creates `.venv` if needed, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. `just init` only sets up the environment, while `just test` and `just check` use it. The Justfile defaults to `py -3.12` on Windows and `python3` elsewhere; set `PYTHON` to override the base interpreter.
 
 On Apple Silicon with an available MPS backend, inference uses the Metal GPU with float16 weights and attention slicing; unsupported MPS operations can fall back to CPU. Other systems use CPU float32 for broad compatibility. FLUX.2 Klein 4B CPU inference is compute- and memory-intensive; 64 GB RAM is recommended. Model downloads require an internet connection and at least 20 GB of free disk space.
 

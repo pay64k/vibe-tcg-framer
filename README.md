@@ -7,7 +7,7 @@ Model files and inference stay on your computer. The first download includes the
 ## Requirements
 
 - Windows 10/11 or Apple Silicon Mac with macOS 15+, Python 3.11–3.13, and an internet connection for the first model download.
-- Apple Silicon uses the PyTorch MPS backend with float16 model weights, component-level CPU offloading, and tiled MPS VAE decoding to reduce peak memory without reducing output resolution. Other systems use CPU float32, which can be very slow; **64 GB of system RAM is recommended** for CPU inference.
+- Windows NVIDIA GPUs use PyTorch CUDA with float16 model weights, component-level CPU offloading, and tiled VAE decoding. GPUs with 6 GB VRAM, such as an RTX 2060, are supported with CPU offloading. Apple Silicon uses the PyTorch MPS backend. Unsupported or unavailable GPUs fall back to CPU float32, which can be very slow; **64 GB of system RAM is recommended** for CPU inference.
 - Keep at least **20 GB of free disk space** for the selected Diffusers model files and adapter, in addition to Python packages.
 
 ## Install and run
@@ -18,7 +18,7 @@ Model files and inference stay on your computer. The first download includes the
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
 python -m pip install -r requirements.txt
 python main.py
 ```
@@ -34,7 +34,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.systems/) installed, `just run` creates `.venv`, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. You can run `just init` to set up the environment without launching; `just test` and `just check` use that environment. The `PYTHON` environment variable can select another base interpreter; by default, Just uses `py -3.12` on Windows and `python3` elsewhere.
+The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.systems/) installed, `just run` creates `.venv`, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. You can run `just init` to set up the environment without launching; `just test` and `just check` use that environment. The `PYTHON` environment variable can select another base interpreter; by default, Just uses `python` on Windows and `python3` elsewhere.
 
 In the app, choose **Download model** to fetch model files ahead of time, or choose an image and start inference to download them as needed. Model snapshots are kept under `%LOCALAPPDATA%\TCGFramer\models` on Windows and `~/Library/Caches/TCGFramer/models` on macOS; once complete, subsequent downloads and inference reuse the local files without contacting Hugging Face. Partial downloads remain in the Hugging Face cache and can resume. Python packages installed with pip use pip's normal package cache. Choose **Save result** after inference to write a PNG.
 
@@ -46,7 +46,7 @@ PEFT is included in the requirements because Diffusers uses it to load the LoRA 
 
 - `main.py` starts the Qt desktop application.
 - `tcg_framer/ui.py` contains the side-by-side image editor and progress UI.
-- `tcg_framer/model.py` contains Hugging Face model downloads and CPU inference.
+- `tcg_framer/model.py` contains Hugging Face model downloads and CUDA/MPS/CPU inference.
 - `tests/` contains focused unit tests.
 
 See [PROJECT_GUIDE.md](PROJECT_GUIDE.md) for implementation details, model caching, and development notes.

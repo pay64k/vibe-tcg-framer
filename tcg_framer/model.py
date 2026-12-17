@@ -203,10 +203,18 @@ def _matches_pattern(file_path: str, pattern: str) -> bool:
 
 
 def _select_device_and_dtype(torch_module) -> tuple[str, object]:
+    cuda = getattr(torch_module, "cuda", None)
+    if cuda is not None and cuda.is_available():
+        return "cuda", torch_module.float16
     mps = getattr(torch_module.backends, "mps", None)
     if mps is not None and mps.is_available():
         return "mps", torch_module.float16
     return "cpu", torch_module.float32
+
+
+def _enable_cuda_memory_optimizations(pipeline) -> None:
+    pipeline.vae.enable_tiling()
+    pipeline.enable_model_cpu_offload(device="cuda")
 
 
 def _enable_mps_memory_optimizations(pipeline) -> None:
@@ -246,6 +254,8 @@ def _make_step_callback(
     status_callback: Callable[[str], None],
 ):
     def report_step(pipeline, step_index, _timestep, callback_kwargs):
+        if device == "cuda":
+            torch_module.cuda.synchronize()
         if device == "mps":
             torch_module.mps.synchronize()
             if step_index + 1 == steps:
@@ -281,7 +291,12 @@ def run_inference(
         download_models(progress_callback, status_callback, cache_root)
 
     device, dtype = _select_device_and_dtype(torch)
-    device_name = "Apple MPS" if device == "mps" else "CPU"
+    if device == "cuda":
+        device_name = "NVIDIA CUDA"
+    elif device == "mps":
+        device_name = "Apple MPS"
+    else:
+        device_name = "CPU"
     base_dir, lora_dir = model_directories(cache_root)
     status_callback(f"Loading FLUX.2 Klein and the frame-removal adapter for {device_name}…")
     progress_callback(0)
@@ -291,7 +306,9 @@ def run_inference(
         local_files_only=True,
     )
     pipeline.load_lora_weights(str(lora_dir), weight_name=LORA_FILENAME)
-    if device == "mps":
+    if device == "cuda":
+        _enable_cuda_memory_optimizations(pipeline)
+    elif device == "mps":
         _enable_mps_memory_optimizations(pipeline)
     else:
         pipeline.to(device)
@@ -331,5 +348,8 @@ def run_inference(
     else:
         result = pipeline_output.images[0]
     del pipeline
+    if device == "cuda":
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
     progress_callback(100)
     return result

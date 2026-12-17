@@ -15,6 +15,7 @@ from tcg_framer.model import (
     REQUIRED_BASE_FILES,
     _DownloadTqdm,
     _decode_latents_on_mps,
+    _enable_cuda_memory_optimizations,
     _enable_mps_memory_optimizations,
     _make_step_callback,
     _matches_pattern,
@@ -38,6 +39,16 @@ class InferenceDimensionsTests(unittest.TestCase):
 
 
 class InferenceDeviceTests(unittest.TestCase):
+    def test_selects_cuda_with_float16_when_cuda_is_available(self):
+        torch_stub = SimpleNamespace(
+            cuda=SimpleNamespace(is_available=lambda: True),
+            backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: False)),
+            float16="float16",
+            float32="float32",
+        )
+
+        self.assertEqual(_select_device_and_dtype(torch_stub), ("cuda", "float16"))
+
     def test_selects_mps_with_float16_when_mps_is_available(self):
         torch_stub = SimpleNamespace(
             backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: True)),
@@ -55,6 +66,19 @@ class InferenceDeviceTests(unittest.TestCase):
         )
 
         self.assertEqual(_select_device_and_dtype(torch_stub), ("cpu", "float32"))
+
+
+class CudaMemoryOptimizationTests(unittest.TestCase):
+    def test_enables_tiled_vae_and_cuda_model_offload(self):
+        pipeline = SimpleNamespace(
+            vae=SimpleNamespace(enable_tiling=Mock()),
+            enable_model_cpu_offload=Mock(),
+        )
+
+        _enable_cuda_memory_optimizations(pipeline)
+
+        pipeline.vae.enable_tiling.assert_called_once_with()
+        pipeline.enable_model_cpu_offload.assert_called_once_with(device="cuda")
 
 
 class MpsMemoryOptimizationTests(unittest.TestCase):

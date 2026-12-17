@@ -1,8 +1,8 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
-python := env_var_or_default("PYTHON", if os() == "windows" { "py -3.12" } else { "python3" })
+python := env_var_or_default("PYTHON", if os() == "windows" { "python" } else { "python3" })
 venv_python := if os() == "windows" { "./.venv/Scripts/python.exe" } else { "./.venv/bin/python" }
-torch_index := if os() == "macos" { "" } else { "--index-url https://download.pytorch.org/whl/cpu" }
+torch_index := if os() == "macos" { "" } else { "--index-url https://download.pytorch.org/whl/cu128" }
 
 default:
     @just --list

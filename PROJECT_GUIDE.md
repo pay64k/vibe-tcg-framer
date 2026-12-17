@@ -6,26 +6,26 @@ This is the maintained project reference. Update it when durable behavior, defau
 
 TCG Framer is a local PySide6 desktop application for removing card frames and text from PNG trading-card images. It uses the `pearsonkyle/tcg-frame-removal-klein4b` LoRA with the `black-forest-labs/FLUX.2-klein-base-4B` base model through Diffusers. The application does not upload source images or generated results.
 
-Install on Windows 10/11 or Apple Silicon macOS 15+ using Python 3.11–3.13. Install PyTorch first, then the remaining dependencies. Use the CPU-only wheel on Windows; use the standard macOS wheel for Apple MPS:
+Install on Windows 10/11 or Apple Silicon macOS 15+ using Python 3.11–3.13. Install PyTorch first, then the remaining dependencies. Use the CUDA 12.8 wheel on Windows; use the standard macOS wheel for Apple MPS:
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
 python -m pip install -r requirements.txt
 python main.py
 ```
 
-On Apple Silicon, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, then install `torch` from PyPI followed by `requirements.txt`. With Just, `just run` creates `.venv` if needed, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. `just init` only sets up the environment, while `just test` and `just check` use it. The Justfile defaults to `py -3.12` on Windows and `python3` elsewhere; set `PYTHON` to override the base interpreter.
+On Apple Silicon, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, then install `torch` from PyPI followed by `requirements.txt`. With Just, `just run` creates `.venv` if needed, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. `just init` only sets up the environment, while `just test` and `just check` use it. The Justfile defaults to `python` on Windows and `python3` elsewhere; set `PYTHON` to override the base interpreter.
 
-On Apple Silicon with an available MPS backend, model inference uses the Metal GPU with float16 weights, tiled VAE operations, and component-level CPU offloading to reduce peak memory while preserving output resolution. Other systems use CPU float32 for broad compatibility. FLUX.2 Klein 4B CPU inference is compute- and memory-intensive; 64 GB RAM is recommended. Model downloads require an internet connection and at least 20 GB of free disk space.
+On Windows with CUDA available, model inference uses float16 weights and component-level CPU offloading to fit 4B-parameter FLUX.2 Klein onto GPUs with 6 GB VRAM, such as an RTX 2060. Apple Silicon uses the Metal MPS backend with float16 weights and tiled VAE operations. Unsupported or unavailable GPU acceleration falls back to CPU float32. CPU inference is compute- and memory-intensive; 64 GB RAM is recommended. Model downloads require an internet connection and at least 20 GB of free disk space.
 
 ## Architecture
 
 - `main.py`: QApplication setup and application entry point.
 - `tcg_framer/ui.py`: PySide6 main window, PNG selection, editable prompt, original/output previews, progress bars, and PNG save dialog. Long operations run in `ModelWorker` QThreads; UI updates are delivered through Qt signals.
-- `tcg_framer/model.py`: model identifiers, game-specific prompt defaults, image dimension alignment, Hugging Face downloads, platform-specific cache paths, and Diffusers CPU/MPS inference.
+- `tcg_framer/model.py`: model identifiers, game-specific prompt defaults, image dimension alignment, Hugging Face downloads, platform-specific cache paths, and Diffusers CUDA/MPS/CPU inference.
 - `requirements.txt`: Qt, imaging, Diffusers/Hugging Face, PEFT (required by Diffusers to load the adapter), and PyTorch dependencies. The README's install workflow explicitly selects the CPU-only PyTorch wheel.
 - `tests/`: focused unit tests for non-UI model helpers.
 

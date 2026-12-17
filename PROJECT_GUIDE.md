@@ -19,7 +19,7 @@ python main.py
 
 On Apple Silicon, create the environment with `python3.12 -m venv .venv`, activate it with `source .venv/bin/activate`, then install `torch` from PyPI followed by `requirements.txt`. With Just, `just run` creates `.venv` if needed, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. `just init` only sets up the environment, while `just test` and `just check` use it. The Justfile defaults to `python` on Windows and `python3` elsewhere; set `PYTHON` to override the base interpreter.
 
-On Windows with CUDA available, model inference uses float16 weights and component-level CPU offloading to fit 4B-parameter FLUX.2 Klein onto GPUs with 6 GB VRAM, such as an RTX 2060. Apple Silicon uses the Metal MPS backend with float16 weights and tiled VAE operations. Unsupported or unavailable GPU acceleration falls back to CPU float32. CPU inference is compute- and memory-intensive; 64 GB RAM is recommended. Model downloads require an internet connection and at least 20 GB of free disk space.
+On Windows with CUDA available, model inference uses float16 weights, sequential CPU offloading, and tiled VAE operations to minimize VRAM use on GPUs with 6 GB, such as an RTX 2060. Sequential offloading can reduce inference speed. Apple Silicon uses the Metal MPS backend with float16 weights, tiled VAE operations, and component-level CPU offloading. Unsupported or unavailable GPU acceleration falls back to CPU float32. CPU inference is compute- and memory-intensive; 64 GB RAM is recommended. Model downloads require an internet connection and at least 20 GB of free disk space.
 
 ## Architecture
 

@@ -7,7 +7,7 @@ Model files and inference stay on your computer. The first download includes the
 ## Requirements
 
 - Windows 10/11 or Apple Silicon Mac with macOS 15+, Python 3.11–3.13, and an internet connection for the first model download.
-- Windows NVIDIA GPUs use PyTorch CUDA with float16 model weights, component-level CPU offloading, and tiled VAE decoding. GPUs with 6 GB VRAM, such as an RTX 2060, are supported with CPU offloading. Apple Silicon uses the PyTorch MPS backend. Unsupported or unavailable GPUs fall back to CPU float32, which can be very slow; **64 GB of system RAM is recommended** for CPU inference.
+- Windows NVIDIA GPUs use PyTorch CUDA with float16 model weights, sequential CPU offloading, and tiled VAE decoding. This minimizes VRAM use on GPUs with 6 GB, such as an RTX 2060, at the cost of slower inference. Apple Silicon uses the PyTorch MPS backend. Unsupported or unavailable GPUs fall back to CPU float32, which can be very slow; **64 GB of system RAM is recommended** for CPU inference.
 - Keep at least **20 GB of free disk space** for the selected Diffusers model files and adapter, in addition to Python packages.
 
 ## Install and run

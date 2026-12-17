@@ -214,7 +214,7 @@ def _select_device_and_dtype(torch_module) -> tuple[str, object]:
 
 def _enable_cuda_memory_optimizations(pipeline) -> None:
     pipeline.vae.enable_tiling()
-    pipeline.enable_model_cpu_offload(device="cuda")
+    pipeline.enable_sequential_cpu_offload(device="cuda")
 
 
 def _enable_mps_memory_optimizations(pipeline) -> None:

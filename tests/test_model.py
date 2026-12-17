@@ -72,13 +72,13 @@ class CudaMemoryOptimizationTests(unittest.TestCase):
     def test_enables_tiled_vae_and_cuda_model_offload(self):
         pipeline = SimpleNamespace(
             vae=SimpleNamespace(enable_tiling=Mock()),
-            enable_model_cpu_offload=Mock(),
+            enable_sequential_cpu_offload=Mock(),
         )
 
         _enable_cuda_memory_optimizations(pipeline)
 
         pipeline.vae.enable_tiling.assert_called_once_with()
-        pipeline.enable_model_cpu_offload.assert_called_once_with(device="cuda")
+        pipeline.enable_sequential_cpu_offload.assert_called_once_with(device="cuda")
 
 
 class MpsMemoryOptimizationTests(unittest.TestCase):

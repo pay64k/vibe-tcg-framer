@@ -2,7 +2,7 @@
 
 TCG Framer is a local desktop app for removing the frame, text, and interface elements from trading-card images. It uses the [TCG Frame Removal LoRA](https://huggingface.co/pearsonkyle/tcg-frame-removal-klein4b) with the FLUX.2 Klein 4B base model. Pick a PNG, choose or edit an instruction, run inference, compare the original and result side by side, and save the output as a PNG.
 
-Model files and inference stay on your computer. The first download includes the FLUX.2 Klein base model and LoRA and can be several gigabytes. The app shows download progress, then step-by-step inference progress.
+Model files and inference stay on your computer. The first download includes the FLUX.2 Klein base model and LoRA and can be several gigabytes. The app shows download progress, then step-by-step inference progress with elapsed time and an estimated time remaining; completed runs show their total duration.
 
 ## Requirements
 
@@ -34,7 +34,9 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.systems/) installed, `just run` creates `.venv`, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. You can run `just init` to set up the environment without launching; `just test` and `just check` use that environment. The `PYTHON` environment variable can select another base interpreter; by default, Just uses `python` on Windows and `python3` elsewhere.
+The standard PyTorch macOS wheel includes MPS support. With [Just](https://just.systems/) installed, `just run` creates `.venv`, installs the platform-appropriate PyTorch build and app dependencies, then launches the app. You can run `just init` to set up the environment without launching; `just test` and `just check` use that environment. The `PYTHON` environment variable can select another Python 3.11–3.13 interpreter; by default, Just uses Python 3.12 (`py -3.12` on Windows and `python3.12` elsewhere).
+
+If an existing `.venv` was created with an unsupported Python version or PyTorch fails to load, remove `.venv` and run `just init` again. On Windows, Just defaults to Python 3.12 and installs the CUDA 12.8 PyTorch wheel.
 
 In the app, choose **Download model** to fetch model files ahead of time, or choose an image and start inference to download them as needed. Model snapshots are kept under `%LOCALAPPDATA%\TCGFramer\models` on Windows and `~/Library/Caches/TCGFramer/models` on macOS; once complete, subsequent downloads and inference reuse the local files without contacting Hugging Face. Partial downloads remain in the Hugging Face cache and can resume. Python packages installed with pip use pip's normal package cache. Choose **Save result** after inference to write a PNG.
 

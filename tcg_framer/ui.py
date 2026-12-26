@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -133,6 +134,12 @@ class MainWindow(QMainWindow):
         self.input_path: Path | None = None
         self.result_image = None
         self.worker: ModelWorker | None = None
+        self._inference_started_at: float | None = None
+        self._inference_progress_started_at: float | None = None
+        self._inference_progress_start: int | None = None
+        self._inference_timer = QTimer(self)
+        self._inference_timer.setInterval(1000)
+        self._inference_timer.timeout.connect(self._update_inference_time)
         self._build_ui()
         self._apply_theme()
 
@@ -248,7 +255,12 @@ class MainWindow(QMainWindow):
         self.inference_progress.setValue(0)
         self.inference_progress.setFormat("Inference  •  %p%")
         form.addWidget(self.download_progress)
-        form.addWidget(self.inference_progress)
+        inference_status = QHBoxLayout()
+        inference_status.addWidget(self.inference_progress, 1)
+        self.inference_time_label = QLabel("Elapsed: 00:00")
+        self.inference_time_label.setObjectName("Muted")
+        inference_status.addWidget(self.inference_time_label)
+        form.addLayout(inference_status)
         root.addWidget(controls)
 
         self.setCentralWidget(central)
@@ -328,6 +340,7 @@ class MainWindow(QMainWindow):
         self.result_preview.set_image(QPixmap())
         self.save_button.setEnabled(False)
         self.inference_progress.setValue(0)
+        self.inference_time_label.setText("Elapsed: 00:00")
         self.status_label.setText(f"Ready: {self.input_path.name}")
 
     def _select_game_prompt(self, game: str):
@@ -358,8 +371,14 @@ class MainWindow(QMainWindow):
     def _start_worker(self, worker: ModelWorker):
         self.worker = worker
         self._set_busy(True)
+        if worker.mode == "inference":
+            self._inference_started_at = time.monotonic()
+            self._inference_progress_started_at = None
+            self._inference_progress_start = None
+            self.inference_time_label.setText("Elapsed: 00:00")
+            self._inference_timer.start()
         worker.download_progress.connect(self.download_progress.setValue)
-        worker.inference_progress.connect(self.inference_progress.setValue)
+        worker.inference_progress.connect(self._on_inference_progress)
         worker.status_changed.connect(self.status_label.setText)
         worker.downloaded.connect(self._download_finished)
         worker.image_ready.connect(self._inference_finished)
@@ -376,11 +395,67 @@ class MainWindow(QMainWindow):
     def _download_finished(self):
         self.status_label.setText("Model files ready locally. Start frame removal when ready.")
 
+    @staticmethod
+    def _format_duration(seconds: float) -> str:
+        total_seconds = max(0, int(seconds))
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours:
+            return f"{hours:02}:{minutes:02}:{seconds:02}"
+        return f"{minutes:02}:{seconds:02}"
+
+    def _on_inference_progress(self, progress: int):
+        self.inference_progress.setValue(progress)
+        if 0 < progress < 100 and self._inference_progress_started_at is None:
+            self._inference_progress_started_at = time.monotonic()
+            self._inference_progress_start = progress
+        self._update_inference_time()
+
+    def _update_inference_time(self):
+        if self._inference_started_at is None:
+            return
+        now = time.monotonic()
+        elapsed = now - self._inference_started_at
+        progress = self.inference_progress.value()
+        remaining = None
+        if (
+            self._inference_progress_started_at is not None
+            and self._inference_progress_start is not None
+            and progress > self._inference_progress_start
+            and progress < 100
+        ):
+            measured_progress = progress - self._inference_progress_start
+            measured_seconds = now - self._inference_progress_started_at
+            remaining = measured_seconds * (100 - progress) / measured_progress
+        elapsed_text = self._format_duration(elapsed)
+        if remaining is None:
+            self.inference_time_label.setText(f"Elapsed: {elapsed_text}")
+        else:
+            remaining_text = self._format_duration(remaining)
+            self.inference_time_label.setText(
+                f"Elapsed: {elapsed_text} · ~{remaining_text} remaining"
+            )
+
+    def _finish_inference_timing(self, outcome: str) -> str | None:
+        if self._inference_started_at is None:
+            return None
+        elapsed = self._format_duration(time.monotonic() - self._inference_started_at)
+        self._inference_timer.stop()
+        self._inference_started_at = None
+        self._inference_progress_started_at = None
+        self._inference_progress_start = None
+        self.inference_time_label.setText(f"{outcome} in {elapsed}")
+        return elapsed
+
     def _inference_finished(self, image):
+        elapsed = self._finish_inference_timing("Completed")
         self.result_image = image
         self.result_preview.set_image(QPixmap.fromImage(self._to_qimage(image)))
         self.save_button.setEnabled(True)
-        self.status_label.setText("Frame removal complete.")
+        if elapsed is None:
+            self.status_label.setText("Frame removal complete.")
+        else:
+            self.status_label.setText(f"Frame removal complete in {elapsed}.")
 
     @staticmethod
     def _to_qimage(image):
@@ -420,5 +495,8 @@ class MainWindow(QMainWindow):
         self.status_label.setText(f"Saved: {output_path.name}")
 
     def _worker_failed(self, message: str):
-        self.status_label.setText("Task failed.")
+        elapsed = self._finish_inference_timing("Failed")
+        self.status_label.setText(
+            "Task failed." if elapsed is None else f"Task failed after {elapsed}."
+        )
         QMessageBox.critical(self, "TCG Framer error", message)

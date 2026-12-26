@@ -58,5 +58,45 @@ class SamplingPresetTests(unittest.TestCase):
         self.assertEqual(window.prompt_input.toPlainText(), GAME_PROMPTS["Pokémon"])
 
 
+class InferenceTimingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_elapsed_time_and_eta_use_measured_progress(self):
+        window = MainWindow()
+        self.addCleanup(window.close)
+        window._inference_started_at = 100.0
+
+        with patch("tcg_framer.ui.time.monotonic", return_value=140.0):
+            window._on_inference_progress(10)
+        self.assertEqual(window.inference_time_label.text(), "Elapsed: 00:40")
+
+        with patch("tcg_framer.ui.time.monotonic", return_value=160.0):
+            window._on_inference_progress(30)
+        self.assertEqual(
+            window.inference_time_label.text(),
+            "Elapsed: 01:00 · ~01:10 remaining",
+        )
+
+    def test_completion_reports_actual_elapsed_time_and_stops_timer(self):
+        window = MainWindow()
+        self.addCleanup(window.close)
+        window._inference_started_at = 100.0
+        window._inference_timer.start()
+
+        with patch("tcg_framer.ui.time.monotonic", return_value=3823.0):
+            elapsed = window._finish_inference_timing("Completed")
+
+        self.assertEqual(elapsed, "01:02:03")
+        self.assertEqual(window.inference_time_label.text(), "Completed in 01:02:03")
+        self.assertFalse(window._inference_timer.isActive())
+        self.assertIsNone(window._inference_started_at)
+
+    def test_duration_formatter_uses_hours_only_when_needed(self):
+        self.assertEqual(MainWindow._format_duration(65.9), "01:05")
+        self.assertEqual(MainWindow._format_duration(3605), "01:00:05")
+
+
 if __name__ == "__main__":
     unittest.main()

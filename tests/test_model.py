@@ -19,6 +19,7 @@ from tcg_framer.model import (
     _enable_mps_memory_optimizations,
     _make_step_callback,
     _matches_pattern,
+    _require_supported_python,
     _select_device_and_dtype,
     download_models,
     inference_dimensions,
@@ -39,6 +40,17 @@ class InferenceDimensionsTests(unittest.TestCase):
 
 
 class InferenceDeviceTests(unittest.TestCase):
+    def test_supported_python_versions_are_accepted(self):
+        for version in ((3, 11), (3, 12), (3, 13)):
+            with self.subTest(version=version):
+                _require_supported_python(version)
+
+    def test_unsupported_python_version_has_environment_recovery_instructions(self):
+        with self.assertRaises(RuntimeError) as error:
+            _require_supported_python((3, 15))
+        self.assertIn("Python 3.15", str(error.exception))
+        self.assertIn("Remove the existing .venv", str(error.exception))
+
     def test_selects_cuda_with_float16_when_cuda_is_available(self):
         torch_stub = SimpleNamespace(
             cuda=SimpleNamespace(is_available=lambda: True),

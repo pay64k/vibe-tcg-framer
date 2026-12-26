@@ -63,6 +63,17 @@ def inference_dimensions(width: int, height: int) -> tuple[int, int]:
     return max(16, width // 16 * 16), max(16, height // 16 * 16)
 
 
+def _require_supported_python(version: tuple[int, int] | None = None) -> None:
+    current_version = version if version is not None else sys.version_info[:2]
+    if not (3, 11) <= current_version <= (3, 13):
+        raise RuntimeError(
+            f"TCG Framer supports Python 3.11–3.13; this environment uses "
+            f"Python {current_version[0]}.{current_version[1]}. "
+            "Remove the existing .venv directory and run `just init` to recreate it "
+            "with a supported Python version."
+        )
+
+
 def model_cache_root() -> Path:
     local_app_data = os.environ.get("LOCALAPPDATA")
     if local_app_data:
@@ -278,6 +289,7 @@ def run_inference(
     status_callback: Callable[[str], None],
     cache_root: Path | None = None,
 ):
+    _require_supported_python()
     if sys.platform == "darwin":
         os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
